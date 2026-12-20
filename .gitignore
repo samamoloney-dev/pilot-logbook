@@ -1,0 +1,8 @@
+# Never commit logbook data or backups: this repository is public.
+*.xlsx
+*.xlsm
+*.xls
+*.json
+*.csv
+!manifest.webmanifest
+.DS_Store
