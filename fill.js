@@ -10,7 +10,7 @@ const rowOf=e=>e.xr||(/^x\d+$/.test(e.id)?+e.id.slice(1):null);
 // Decide what has to be written before anything is changed
 function plan(X,buf,all){const r=G.LB.importBook(X,buf),at=new Map(r.list.map(e=>[e.n,e])),live=all.filter(e=>!e.del),used=new Set(),p={add:[],edit:[],lost:[],gone:[],next:Math.max(...r.list.map(e=>e.n))+1,leg:r.lastLeg+1,link:[]};
  const rest=[];for(const e of live){const n=rowOf(e),s=n&&at.get(n);if(s&&!used.has(n)&&(like(s,e)||key(s)===key(e))){used.add(n);if(!same(s,e)||(s.flag&&e.u&&!e.flag&&/text/.test(s.flag)))p.edit.push({e,n})}else rest.push(e)}
- for(const e of rest){const s=r.list.find(s=>!used.has(s.n)&&key(s)===key(e));if(s){used.add(s.n);p.link.push({e,n:s.n})}else if(/^x\d+$/.test(e.id))p.lost.push(e);else p.add.push(e)}
+ for(const e of rest){const s=r.list.find(s=>!used.has(s.n)&&key(s)===key(e));if(s){used.add(s.n);p.link.push({e,n:s.n,s})}else if(/^x\d+$/.test(e.id))p.lost.push(e);else p.add.push(e)}
  for(const e of all)if(e.del){const n=rowOf(e),s=n&&at.get(n);if(s&&!used.has(n)&&like(s,e))p.gone.push({e,n})}
  p.add.sort(G.LB.order);p.add.forEach((e,i)=>e&&(p.add[i]={e,n:p.next+i}));return p}
 // Small XML row editor
@@ -50,7 +50,9 @@ function fill(buf,p,ports){const z=F().unzipSync(new Uint8Array(buf)),S=n=>F().s
  // Excel rebuilds the calculation order and recalculates every sheet when it opens the file
  delete z['xl/calcChain.xml'];W('[Content_Types].xml',S('[Content_Types].xml').replace(/<Override[^>]*calcChain[^>]*\/>/,''));W('xl/_rels/workbook.xml.rels',rel.replace(/<Relationship [^>]*calcChain[^>]*\/>/,''));W('xl/workbook.xml',wb.replace(/<calcPr(?![^>]*fullCalcOnLoad)/,'<calcPr fullCalcOnLoad="1"'));
  return{bytes:F().zipSync(z,{level:6}),legs,info}}
-G.LB.plan=plan;G.LB.fill=fill;G.LB.key=key;G.LB.rowOf=rowOf;
+G.LB.plan=plan;G.LB.fill=fill;G.LB.key=key;G.LB.rowOf=rowOf;G.LB.like=like;
+// When a logged flight turns out to be a row already in the workbook, keep what only the workbook has (approaches, duty and so on)
+G.LB.blend=(e,s)=>{const v={...e.v};for(const c in s.v)if(!HOURS.includes(c)&&!v[c])v[c]=s.v[c];return{...e,v,on:e.on||s.on,off:e.off||s.off,pic:e.pic||s.pic,other:e.other||s.other}};
 // Flights saved by the first version of this app (all times local)
 const OLD=['sid','sin','sdd','sdn','scd','scn','mid','min','mdd','mdn','mcd','mcn','mpd','mpn','ifr','sim','az','cdi','a2','a3','fi','ig','ck',null,'tod','ton','ldd','ldn'];
 G.LB.fromOld=(years,tz=8)=>Object.values(years).flat().filter(o=>o&&/^\d{4}-\d\d-\d\d$/.test(o.d)).map(o=>{const v={};OLD.forEach((k,i)=>{if(k&&+o[k])v[COLS[i]]=+o[k]});const u=t=>{const m=pt(t);return m==null?'':G.LB.hm((m-tz*60+2880)%1440)};
