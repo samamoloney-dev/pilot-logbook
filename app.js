@@ -20,16 +20,26 @@ function merge(list,dirty){const ch=[];for(const e of list){const o=all.get(e.id
 async function sync(){db=await claude.use('db');if(!db){status();return}
  try{const b=await db.collection('base').get();let n=0;for(const d of b.docs)n+=merge(d.data().rows);if(n)changed()}catch{}
  db.collection('entries').onSnapshot(s=>{if(merge(s.docs.map(d=>d.data())))changed();push()},()=>{});push()}
-function changed(){lists();if(tab!=='log')render();else if(!adding&&!view.contains(document.activeElement))form()}
+function changed(){lists();if(tab!=='log')render();else if(!adding&&!addingCrew&&!view.contains(document.activeElement))form()}
 const pending=()=>[...all.values()].filter(e=>e.dirty).length;
 function status(){const s=$('#sync');if(!s)return;const p=pending();s.textContent=inClaude?(db?(p?p+' waiting to sync.':'All entries are synced to your private page.'):'Not connected. Entries are held on this device until the page reconnects.'):'Everything is stored on this device only. '+(mem.get('backup')?'Last backup '+dmy(mem.get('backup'))+'.':'No backup saved yet.')}
 // Airports the user added travel with the logbook (sync and backup) as one hidden record
 const places=()=>all.get('cfg')?.places||{};
-const savePlaces=p=>save({id:'cfg',del:true,date:'2000-01-01',type:'',reg:'',pic:'',other:'',details:'',v:{},places:p});
+const saveCfg=x=>save({id:'cfg',del:true,date:'2000-01-01',type:'',reg:'',pic:'',other:'',details:'',v:{},places:places(),crew:crewAdded(),...x});
+const savePlaces=p=>saveCfg({places:p}),crewAdded=()=>all.get('cfg')?.crew||[];
+const crewOf=e=>[e.pic,e.other].map(x=>String(x||'').trim().toUpperCase().replace(/\.(?=[A-Z])/g,'. ')).filter(x=>x&&x!=='SELF');
+let team={top:[],added:[],rest:[]},addingCrew=false;
+function rankCrew(cut){const rec={},ever={},P=crewAdded();for(const e of entries())for(const c of crewOf(e)){ever[c]=1;if(e.date>=cut)rec[c]=(rec[c]||0)+1}const top=Object.keys(rec).sort((a,b)=>rec[b]-rec[a]||(a<b?-1:1)).slice(0,15);
+ team={top,added:P.filter(c=>!top.includes(c)).sort(),rest:Object.keys(ever).filter(c=>!top.includes(c)&&!P.includes(c)).sort()}}
+function pickCrew(){const v=f.crew.trim().toUpperCase(),o=c=>`<option value="${esc(c)}" ${c===v?'selected':''}>${esc(c)}</option>`,g=(l,a)=>a.length?`<optgroup label="${l}">${a.map(o).join('')}</optgroup>`:'',known=[...team.top,...team.added,...team.rest].includes(v);
+ return`<div class="ap crew ${v?'':'none'}"><b>${esc(v||'Choose a pilot')}</b><select id="crew" aria-labelledby="crewl"><option value="" ${v?'':'selected'}>None</option>${v&&!known?o(v):''}${g('Most flown with',team.top)}${g('Added by you',team.added)}${g('Other crew, A to Z',team.rest)}<optgroup label="Not listed?"><option value="+">Add a pilot…</option></optgroup></select></div>${addingCrew?crewForm():''}`}
+const crewForm=()=>`<div class="addap"><h2>Add a pilot</h2><label>Name, as you log it<input id="cn" autocomplete="off" autocapitalize="characters" placeholder="A. SMITH"></label><div class="row gap"><button class="go" id="cadd">Add to menu</button>${addingCrew?'<button id="ccancel">Cancel</button>':''}</div></div>`;
+async function addCrew(){const c=$('#cn').value.trim().replace(/\s+/g,' ').toUpperCase();if(!c||c==='SELF')return say('Enter the pilot’s name.');if(!crewAdded().includes(c))await saveCfg({crew:[...crewAdded(),c]});
+ if(addingCrew){addingCrew=false;f.crew=c;keep();form()}else data();say(c+' added to the menu.')}
 const placeName=c=>places()[c]?.n||LB.place(c)||'';
 // Most used first, judged on the last two years so that old bases do not crowd out current ones
 let menu={top:[],added:[],rest:[]};
-function rank(){const now=today(),cut=(+now.slice(0,4)-2)+now.slice(4),rec={},ever={},P=places();for(const e of entries())for(const c of LB.codes(e.details)||[]){ever[c]=(ever[c]||0)+1;if(e.date>=cut)rec[c]=(rec[c]||0)+1}
+function rank(){const now=today(),cut=(+now.slice(0,4)-2)+now.slice(4);rankCrew(cut);const rec={},ever={},P=places();for(const e of entries())for(const c of LB.codes(e.details)||[]){ever[c]=(ever[c]||0)+1;if(e.date>=cut)rec[c]=(rec[c]||0)+1}
  const top=Object.keys(rec).filter(c=>rec[c]>1||LB.port(c,ports)).sort((a,b)=>rec[b]-rec[a]||(a<b?-1:1)).slice(0,15);menu={top,added:Object.keys(P).filter(c=>!top.includes(c)).sort(),rest:Object.keys(ever).filter(c=>!top.includes(c)&&!P[c]&&(ever[c]>1||LB.port(c,ports))).sort()}}
 function pick(i,k,v){const o=c=>`<option value="${esc(c)}" ${c===v?'selected':''}>${esc(c)}${placeName(c)?' – '+esc(placeName(c)):''}</option>`,g=(l,a)=>a.length?`<optgroup label="${l}">${a.map(o).join('')}</optgroup>`:'',known=[...menu.top,...menu.added,...menu.rest].includes(v),w=k==='d'?'From':'To';
  return`<div class="ap ${v?'':'none'}"><b>${esc(v||w)}</b><small>${esc(v?placeName(v):'Choose')}</small><select id="s${i}${k}" data-s="${i}" data-k="${k}" aria-label="Sector ${i+1} ${k==='d'?'departure':'arrival'} airport"><option value="" ${v?'':'selected'}>${w}…</option>${v&&!known?o(v):''}${g('Most used',menu.top)}${g('Added by you',menu.added)}${g('Your other airports, A to Z',menu.rest)}<optgroup label="Not listed?"><option value="+">Add an airport…</option></optgroup></select></div>`}
@@ -55,7 +65,7 @@ function form(){const sim=f.mode==='sim',role={command:'Command',copilot:'Co-pil
  <section class="card"><div class="seg" role="group" aria-label="Entry type">${[['flight','Flight'],['sim','Simulator']].map(([k,l])=>`<button data-mode="${k}" aria-pressed="${f.mode===k}">${l}</button>`).join('')}</div>
  <div class="g3 dt gap"><label>Date (local)<input id="date" data-f="date" type="date" value="${esc(f.date)}"></label><label>Type<input id="type" data-f="type" list="dl-type" autocomplete="off" value="${esc(f.type)}"></label><label>Rego<input id="reg" data-f="reg" list="dl-reg" autocomplete="off" autocapitalize="characters" value="${esc(f.reg)}"></label></div>
  ${sim?'':`<div class="seg gap" role="group" aria-label="Your role">${Object.entries(role).map(([k,l])=>`<button data-role="${k}" aria-pressed="${f.role===k}">${l}</button>`).join('')}</div>`}
- <label class="gap"><span id="crewl"></span><input id="crew" data-f="crew" list="dl-crew" autocomplete="off" autocapitalize="characters" value="${esc(f.crew)}"></label>
+ <div class="gap"><label id="crewl" for="crew"></label>${pickCrew()}</div>
  ${sim?`<div class="g2 gap"><label>Details<input id="details" data-f="details" value="${esc(f.details)}" placeholder="SIM, IPC, PC"></label>${num('V','Simulator hours',1)}</div>`:''}</section>
  ${sim?'':`${f.sec.map((s,i)=>`<section class="card sector" aria-label="Sector ${i+1}"><div class="top"><span>Sector ${i+1}</span>${f.sec.length>1?`<button data-rm="${i}" aria-label="Remove sector ${i+1}">Remove</button>`:''}</div>
  <div class="leg">${pick(i,'d',s.d)}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M15 6l6 6-6 6"/></svg>${pick(i,'a',s.a)}</div>${adding?.i===i?addForm():''}
@@ -77,7 +87,7 @@ function calc(){const c=$('#crewl');if(c)c.textContent=f.mode==='sim'?'Instructo
  $('#warn').innerHTML=w.warn.map(x=>'<p class="warn">'+esc(x)+'</p>').join('');
  const v={AE:w.to[0],AF:w.to[1],AG:w.ld[0],AH:w.ld[1]};for(const c in v)if(!f.own[c]){f.v[c]=v[c]||'';const el=$('#v-'+c);if(el)el.value=v[c]||''}}
 const local=(c)=>{const n=Date.now(),z=LB.port(c,ports)?.tz||LB.HOME;return hm(((Math.floor(n/6e4)+LB.tzOff(n,z))%1440+1440)%1440)};
-view.addEventListener('input',e=>{const t=e.target,d=t.dataset;if(t.id==='pc'){const c=t.value.trim().toUpperCase();$('#ppos').hidden=!(c.length>2&&!LB.port(c,ports));$('#pn').placeholder=LB.place(c);return}if(d.k==='d'||d.k==='a'){if(t.value==='+'){adding={i:+d.s,k:d.k};form();$('#pc').focus()}else{adding=null;setPort(+d.s,d.k,t.value)}return}if(d.s!=null&&d.k){const s=f.sec[d.s];s[d.k]=t.value;if('otli'.includes(d.k)&&/^\d{4}$/.test(t.value))t.value=s[d.k]=t.value.slice(0,2)+':'+t.value.slice(2);}
+view.addEventListener('input',e=>{const t=e.target,d=t.dataset;if(t.id==='pc'){const c=t.value.trim().toUpperCase();$('#ppos').hidden=!(c.length>2&&!LB.port(c,ports));$('#pn').placeholder=LB.place(c);return}if(t.id==='crew'){addingCrew=t.value==='+';if(!addingCrew)f.crew=t.value;keep();form();$(addingCrew?'#cn':'#crew').focus({preventScroll:true});return}if(t.id==='cn')return;if(d.k==='d'||d.k==='a'){if(t.value==='+'){adding={i:+d.s,k:d.k};form();$('#pc').focus()}else{adding=null;setPort(+d.s,d.k,t.value)}return}if(d.s!=null&&d.k){const s=f.sec[d.s];s[d.k]=t.value;if('otli'.includes(d.k)&&/^\d{4}$/.test(t.value))t.value=s[d.k]=t.value.slice(0,2)+':'+t.value.slice(2);}
   else if(d.c)f.sec[d.s][d.c]=t.checked;else if(d.dn){const x=t.value.trim();if(x===''||isNaN(+x))return;f.own.night=d.dn==='night'?+x:r1((W?.total||0)-+x)}
   else if(d.v){f.v[d.v]=t.value.trim();if(TL.some(x=>x[0]===d.v))f.own[d.v]=1}else if(d.f){f[d.f]=t.value;if('time'in d&&/^\d{4}$/.test(t.value))t.value=f[d.f]=t.value.slice(0,2)+':'+t.value.slice(2)}
   else if(t.id==='find'){find=t.value;page=null;tableOnly();return}else return;keep();calc()});
@@ -131,11 +141,12 @@ function totals(){const E=entries(),t=sums(E),now=today(),since=n=>{const d=LB.i
 // ---------- data ----------
 let job=null;
 const nice=l=>l.map(x=>`<div class="stat"><span>${dmy(x.e.date)}, ${esc(x.e.details)}</span><b>row ${x.n}</b></div>`).join('');
-function data(){adding=null;const n=entries().length;view.className='';view.innerHTML=`<h1>Files</h1>
+function data(){adding=null;addingCrew=false;const n=entries().length;view.className='';view.innerHTML=`<h1>Files</h1>
  ${n?`<section class="card"><h2>Update my Excel logbook</h2><p style="margin:0 0 14px">Choose your logbook spreadsheet. New flights go into the next empty rows, and you save the updated copy over the old one. Your formatting, formulas and Dashboard stay as they are.</p><label class="file">Choose spreadsheet<input id="xfile" type="file" accept=".xlsx"></label><div id="plan"></div></section>`:''}
  <section class="card"><h2>${n?'Load a backup':'Load your logbook'}</h2><p style="margin:0 0 14px">${n?'Adds what is missing. If an entry was changed in both places, the newer change stays.':'Choose your logbook spreadsheet, or a backup file from this app. It is read on this device and not sent anywhere.'}</p><label class="file ${n?'alt':''}">Choose file<input id="file" type="file" accept="${n?'.json,application/json':'.xlsx,.json'}"></label></section>
  <section class="card"><h2>Save a copy</h2><p style="margin:0 0 14px">${n.toLocaleString('en-AU')} entries. <span id="sync"></span></p><div class="row"><button id="bak">Save backup file</button><button id="xls">New Excel file</button></div></section>
- <section class="card">${addForm()}${Object.keys(places()).sort().map(c=>`<div class="stat"><span><b>${esc(c)}</b> ${esc(placeName(c))}${LB.port(c,ports)?'':' (no position, so no night estimate)'}</span><button data-unport="${esc(c)}">Remove</button></div>`).join('')}<p class="dim">Airports you add appear in the From and To menus. Removing one does not change any flights.</p></section>`;status()}
+ <section class="card">${addForm()}${Object.keys(places()).sort().map(c=>`<div class="stat"><span><b>${esc(c)}</b> ${esc(placeName(c))}${LB.port(c,ports)?'':' (no position, so no night estimate)'}</span><button data-unport="${esc(c)}">Remove</button></div>`).join('')}<p class="dim">Airports you add appear in the From and To menus. Removing one does not change any flights.</p></section>
+ <section class="card">${crewForm()}${crewAdded().slice().sort().map(c=>`<div class="stat"><b>${esc(c)}</b><button data-uncrew="${esc(c)}">Remove</button></div>`).join('')}<p class="dim">Pilots you add appear in the pilot menu. Removing one does not change any flights.</p></section>`;status()}
 async function planFile(file){if(!file)return;const box=$('#plan');box.innerHTML='<p class="dim">Reading '+esc(file.name)+'…</p>';job=null;try{await lib();const buf=await file.arrayBuffer(),p=LB.plan(XLSX,new Uint8Array(buf),[...all.values()]);const k=p.add.length+p.edit.length;if(k)job={name:file.name,p,r:LB.fill(buf,p,ports)};
   box.innerHTML='<div class="plan">'+(k?(p.add.length?'<p><b>'+p.add.length+' new flight'+(p.add.length>1?'s':'')+' to add</b></p>'+nice(p.add.slice(0,12))+(p.add.length>12?'<p class="dim">and '+(p.add.length-12)+' more</p>':''):'')+(p.edit.length?'<p class="gap"><b>'+p.edit.length+' row'+(p.edit.length>1?'s':'')+' to correct</b></p>'+nice(p.edit.slice(0,12)):'')+'<button class="go gap" id="put" style="width:100%">Save updated spreadsheet</button>':'<p style="margin:0">Your spreadsheet is already up to date.</p>')+(p.lost.length?'<p class="dim">'+p.lost.length+' older entries no longer match their row in this file, so those rows were left alone.</p>':'')+(p.gone.length?'<p class="dim">Deleted in the app but still in the file: row '+p.gone.map(x=>x.n).join(', ')+'. Delete those in Excel.</p>':'')+'</div>';
   if(!k)await linkRows(p)}catch(e){box.innerHTML='<p class="warn">Could not use that file. '+esc(e?.message||'')+'</p>'}}
@@ -154,11 +165,12 @@ function addOld(years,set){const have=new Set(entries().map(LB.key));const P={..
 // ---------- navigation ----------
 const V={log:form,book,totals,data};
 function render(){V[tab]?.()}
-function go(t){tab=t;for(const b of $('#nav').children)b.dataset.t===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');render();scrollTo(0,0)}
+function go(t){tab=t;adding=null;addingCrew=false;for(const b of $('#nav').children)b.dataset.t===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');render();scrollTo(0,0)}
 $('#nav').onclick=e=>{const t=e.target.closest('button')?.dataset.t;if(t)go(t)};
 view.addEventListener('click',async ev=>{const b=ev.target.closest('button'),row=ev.target.closest('tr[data-e]');if(row)return edit(all.get(row.dataset.e));if(!b)return;const d=b.dataset;
  if(d.mode){f.mode=d.mode;keep();form()}else if(d.role){f.role=d.role;keep();form()}else if(d.eng){f.eng=d.eng;keep();form();$('details').open=true}
  else if(d.now){const i=+d.now.slice(0,-1),k=d.now.slice(-1),s=f.sec[i];if(s[k]&&!b.dataset.sure){b.dataset.sure=1;b.textContent='Replace';setTimeout(()=>{delete b.dataset.sure;b.textContent='Now'},4000);return}const x=new Date();s[k]=k==='o'||k==='i'?hm(x.getUTCHours()*60+x.getUTCMinutes()):local(k==='t'?s.d:s.a);if(i===0&&k==='o'&&!f.id)f.date=today(LB.port(s.d,ports)?.tz);$('#s'+i+k).value=s[k];$('#date').value=f.date;b.textContent='Now';delete b.dataset.sure;keep();calc()}
+ else if(d.uncrew){await saveCfg({crew:crewAdded().filter(c=>c!==d.uncrew)});data();say(d.uncrew+' removed from the menu.')}
  else if(d.unport){const p={...places()};delete p[d.unport];await savePlaces(p);data();say(d.unport+' removed from the menu.')}
  else if(d.rm!=null){adding=null;f.sec.splice(+d.rm,1);keep();form()}
  else if(d.p){page+=+d.p;tableOnly()}else if(d.fix||d.ok||d.ed){const e=all.get(d.fix||d.ok||d.ed);if(d.ed)return raw(e);const{flag,sug,...x}=e;if(d.fix)x.date=sug;await save(x);book()}
@@ -166,7 +178,7 @@ view.addEventListener('click',async ev=>{const b=ev.target.closest('button'),row
   case'auto':delete f.own.night;keep();calc();break;case'save':b.disabled=true;await submit();b.disabled=false;break;
   case'clear':{const old=f,was=f.id;f=blank();mem.set('draft',null);if(was)go('book');else{form();say('Form cleared.','Undo',()=>{f=old;keep();go('log')})}break}
   case'del':remove(all.get(f.id));break;case'xsave':rawSave();break;case'xback':go('book');break;case'xdel':remove(rawE);break;case'xls':case'bak':out(b.id);break;case'put':b.disabled=true;await putFile();b.disabled=false;break;
-  case'padd':await addPlace();break;case'pcancel':adding=null;form()}});
+  case'padd':await addPlace();break;case'cadd':await addCrew();break;case'ccancel':addingCrew=false;form();break;case'pcancel':adding=null;form()}});
 addEventListener('online',push);setInterval(push,30000);
 (async()=>{try{await openLocal()}catch{}lists();render();if(inClaude)sync().catch(()=>{});else{navigator.storage?.persist?.();if('serviceWorker'in navigator&&/^http/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{});if(!all.size){let n=0;try{const y=JSON.parse(localStorage.getItem('pilotlog.years')),t=JSON.parse(localStorage.getItem('pilotlog.settings'));if(y)n=addOld(y,t)}catch{}if(n){lists();go('book');say(n+' entries brought over from the earlier version.')}else go('data')}}})();
 }
