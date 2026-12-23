@@ -3,6 +3,7 @@
 A personal pilot logbook in the CASA (Australia) column layout that works without signal.
 
 - Off and on blocks in UTC, take-off and landing in local time, any number of sectors a day. Logged hours come from block times only.
+- Or choose **Flight time** in Settings to enter one figure for the day and skip the clock times.
 - Night time is estimated from civil twilight along the route and can be changed.
 - Airport menus are ordered by how often each airport was used in the last two years.
 - **Files > Update my Excel logbook** writes new flights into the next empty rows of an existing workbook.
