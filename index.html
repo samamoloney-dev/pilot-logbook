@@ -21,7 +21,7 @@ button{min-height:44px;border:1px solid var(--line);border-radius:10px;backgroun
 button.go{background:var(--pri);border-color:var(--pri);color:var(--on)}button.red{color:var(--red)}
 :focus-visible{outline:3px solid light-dark(#f08a24,#ffb466);outline-offset:1px}
 label{display:block;font-size:14px;color:var(--dim)}label input{display:block;color:var(--ink);margin-top:4px}
-.g2,.g3,.g4{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g4{grid-template-columns:repeat(4,minmax(0,1fr))}.dt{grid-template-columns:repeat(2,minmax(0,1fr))}.dt>:first-child{grid-column:1/-1}
+.g2,.g3,.g4{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g4{grid-template-columns:repeat(4,minmax(0,1fr))}.dt{grid-template-columns:repeat(2,minmax(0,1fr))}.dt>:first-child{grid-column:1/-1}.dt>:nth-child(2):last-child{grid-column:1/-1}
 input[type=date]{-webkit-appearance:none;appearance:none;display:flex;align-items:center;line-height:44px;padding-block:0;min-width:0;max-width:100%;text-align:left}input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0;line-height:44px}
 @media(max-width:520px){.g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 input[list]::-webkit-calendar-picker-indicator{display:none!important}.gap{margin-top:12px}.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.dim{color:var(--dim);font-size:14px;margin:12px 0 0}.warn{color:var(--red);font-size:15px;margin:10px 0 0}
