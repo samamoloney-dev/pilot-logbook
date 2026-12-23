@@ -50,7 +50,7 @@ function fill(buf,p,ports){const z=F().unzipSync(new Uint8Array(buf)),S=n=>F().s
  // Excel rebuilds the calculation order and recalculates every sheet when it opens the file
  delete z['xl/calcChain.xml'];W('[Content_Types].xml',S('[Content_Types].xml').replace(/<Override[^>]*calcChain[^>]*\/>/,''));W('xl/_rels/workbook.xml.rels',rel.replace(/<Relationship [^>]*calcChain[^>]*\/>/,''));W('xl/workbook.xml',wb.replace(/<calcPr(?![^>]*fullCalcOnLoad)/,'<calcPr fullCalcOnLoad="1"'));
  return{bytes:F().zipSync(z,{level:6}),legs,info}}
-G.LB.plan=plan;G.LB.fill=fill;G.LB.key=key;
+G.LB.plan=plan;G.LB.fill=fill;G.LB.key=key;G.LB.rowOf=rowOf;
 // Flights saved by the first version of this app (all times local)
 const OLD=['sid','sin','sdd','sdn','scd','scn','mid','min','mdd','mdn','mcd','mcn','mpd','mpn','ifr','sim','az','cdi','a2','a3','fi','ig','ck',null,'tod','ton','ldd','ldn'];
 G.LB.fromOld=(years,tz=8)=>Object.values(years).flat().filter(o=>o&&/^\d{4}-\d\d-\d\d$/.test(o.d)).map(o=>{const v={};OLD.forEach((k,i)=>{if(k&&+o[k])v[COLS[i]]=+o[k]});const u=t=>{const m=pt(t);return m==null?'':G.LB.hm((m-tz*60+2880)%1440)};

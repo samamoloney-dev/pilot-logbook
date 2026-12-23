@@ -92,6 +92,7 @@ view.addEventListener('input',e=>{const t=e.target,d=t.dataset;if(t.id==='pc'){c
   else if(d.v){f.v[d.v]=t.value.trim();if(TL.some(x=>x[0]===d.v))f.own[d.v]=1}else if(d.f){f[d.f]=t.value;if('time'in d&&/^\d{4}$/.test(t.value))t.value=f[d.f]=t.value.slice(0,2)+':'+t.value.slice(2)}
   else if(t.id==='find'){find=t.value;page=null;tableOnly();return}else return;keep();calc()});
 view.addEventListener('change',e=>{const t=e.target,d=t.dataset;if((d.k&&'otli'.includes(d.k))||'time'in d){const m=pt(t.value);if(t.value.trim()&&m==null){t.setAttribute('aria-invalid','true');say('"'+t.value+'" is not a time. Use four digits, such as 0629.');return}t.removeAttribute('aria-invalid');t.value=hm(m);if(d.k)f.sec[d.s][d.k]=t.value;else f[d.f]=t.value;keep();calc()}
+  if(['pfrom','pto','pdup','pall','pscale'].includes(t.id))pset(t);
   if(t.id==='file')load(t.files[0]);if(t.id==='xfile'){planFile(t.files[0]);t.value=''}});
 async function submit(){const sim=f.mode==='sim',bad=[],v={};for(const c in f.v){if(f.v[c]===''||f.v[c]==null)continue;const x=+f.v[c];if(isNaN(x)||x<0)bad.push(LABEL[c]+' needs a number');else if(x)v[c]=x}
  if(!/^\d{4}-\d\d-\d\d$/.test(f.date))bad.push('Add the date');else if(f.date>today())bad.push('The date is in the future');if(!f.type.trim())bad.push('Add the aircraft type');
@@ -138,6 +139,24 @@ function totals(){const E=entries(),t=sums(E),now=today(),since=n=>{const d=LB.i
  ${C('Other hours',p('Single-engine, all roles',add('G','H','I','J','K','L'))+p('Instrument in flight',add('U'))+p('Simulator',add('V'))+p('As flight instructor',add('AA')))}
  ${top.length?C('By aircraft type',top.map(([k,x])=>bar(esc(k),x,top[0][1],n1(x))).join('')):''}`}
 
+// ---------- print: the spreadsheet's Print sheet as a PDF ----------
+let po={scale:57,duplex:true,all:false,...mem.get('print',{})},pf=null,pt2=null,fontOn=false;
+const plib=()=>Promise.all([js('fflate.js','fflate'),js('carlito.js','CARLITO').then(()=>js('print.js','LBPRINT'))]).then(async()=>{if(fontOn)return;fontOn=true;for(const[k,w]of[['R','400'],['B','700']]){try{document.fonts.add(await new FontFace('Carlito',Uint8Array.from(atob(CARLITO[k].ttf),c=>c.charCodeAt()),{weight:w}).load())}catch{}}});
+const pslots=()=>LB.print.slots([...all.values()]);
+function print(){view.className='';view.innerHTML='<h1>Print</h1><p class="dim" id="pwait">Laying out your pages…</p>';plib().then(()=>{if(tab!=='print')return;const n=LB.print.pages(pslots());if(pf==null||pf>n){pf=n;pt2=n}
+ view.innerHTML=`<h1>Print</h1><section class="card"><h2>Pages</h2><div class="g2"><label>From page<input id="pfrom" inputmode="numeric" autocomplete="off" value="${pf}"></label><label>To page<input id="pto" inputmode="numeric" autocomplete="off" value="${pt2}"></label></div><p class="dim">You have ${n} pages of 21 entries.</p>
+ <label class="chk gap" style="display:flex"><input type="checkbox" id="pdup" ${po.duplex?'checked':''}>Double-sided (adds the page before)</label><label class="chk" style="display:flex"><input type="checkbox" id="pall" ${po.all?'checked':''}>Show instructor hours and page numbers</label>
+ <label class="gap">Print scale, %<input id="pscale" inputmode="decimal" autocomplete="off" value="${po.scale}" style="max-width:120px"></label>
+ <button class="go gap" id="pmake" style="width:100%;min-height:54px;font-size:18px">Print or save PDF</button><p class="dim">A4 landscape at the size of your Print sheet. Leave the printer’s own scaling at 100%.</p></section><div id="pview"></div>`;preview()}).catch(()=>{const w=$('#pwait');if(w)w.textContent='The print layout did not load. Check your connection and try again.'})}
+function preview(){const s=pslots(),l=LB.print.build(s,pf,Math.min(pt2,pf+1),po);$('#pview').innerHTML=l.slice(0,5).map(p=>`<figure><figcaption>Page ${p.n}${p.k}, ${p.k==='a'?'details':'hours'}</figcaption>${LB.print.svg(p,po.scale).replace('<svg ','<svg class="sheet" ')}</figure>`).join('')+(pt2>pf+1?'<p class="dim">The PDF continues to page '+pt2+'.</p>':'')}
+function pset(t){const n=LB.print.pages(pslots()),x=+t.value;if(t.id==='pdup')po.duplex=t.checked;else if(t.id==='pall')po.all=t.checked;else if(t.id==='pscale'){if(!(x>=30&&x<=62)){say('Choose a scale from 30 to 62%, so the table fits on A4.');t.value=po.scale;return}po.scale=x}
+ else{if(!Number.isInteger(x)||x<1||x>n){say('Choose a page from 1 to '+n+'.');t.value=t.id==='pfrom'?pf:pt2;return}if(t.id==='pfrom'){const one=pf===pt2;pf=x;if(one||pt2<x)pt2=x}else{pt2=x;if(pf>x)pf=x}$('#pfrom').value=pf;$('#pto').value=pt2}
+ mem.set('print',po);preview()}
+async function makePdf(){try{const l=LB.print.build(pslots(),pf,pt2,po);await give('Pilot logbook page '+pf+(pt2>pf?' to '+pt2:'')+'.pdf',LB.print.pdf(l,po.scale),'application/pdf')}catch(e){if(e?.name!=='AbortError')say('Not saved. '+(e?.message||'Try again.'))}}
+
+// ---------- appearance ----------
+const look=()=>{const l=mem.get('look','auto');if(!inClaude){if(l==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.dataset.theme=l}return l};
+
 // ---------- data ----------
 let job=null;
 const nice=l=>l.map(x=>`<div class="stat"><span>${dmy(x.e.date)}, ${esc(x.e.details)}</span><b>row ${x.n}</b></div>`).join('');
@@ -145,6 +164,7 @@ function data(){adding=null;addingCrew=false;const n=entries().length;view.class
  ${n?`<section class="card"><h2>Update my Excel logbook</h2><p style="margin:0 0 14px">Choose your logbook spreadsheet. New flights go into the next empty rows, and you save the updated copy over the old one. Your formatting, formulas and Dashboard stay as they are.</p><label class="file">Choose spreadsheet<input id="xfile" type="file" accept=".xlsx"></label><div id="plan"></div></section>`:''}
  <section class="card"><h2>${n?'Load a backup':'Load your logbook'}</h2><p style="margin:0 0 14px">${n?'Adds what is missing. If an entry was changed in both places, the newer change stays.':'Choose your logbook spreadsheet, or a backup file from this app. It is read on this device and not sent anywhere.'}</p><label class="file ${n?'alt':''}">Choose file<input id="file" type="file" accept="${n?'.json,application/json':'.xlsx,.json'}"></label></section>
  <section class="card"><h2>Save a copy</h2><p style="margin:0 0 14px">${n.toLocaleString('en-AU')} entries. <span id="sync"></span></p><div class="row"><button id="bak">Save backup file</button><button id="xls">New Excel file</button></div></section>
+ ${inClaude?'':`<section class="card"><h2>Appearance</h2><div class="seg" role="group" aria-label="Appearance">${[['auto','Match phone'],['light','Day'],['dark','Night']].map(([k,l])=>`<button data-look="${k}" aria-pressed="${look()===k}">${l}</button>`).join('')}</div></section>`}
  <section class="card">${addForm()}${Object.keys(places()).sort().map(c=>`<div class="stat"><span><b>${esc(c)}</b> ${esc(placeName(c))}${LB.port(c,ports)?'':' (no position, so no night estimate)'}</span><button data-unport="${esc(c)}">Remove</button></div>`).join('')}<p class="dim">Airports you add appear in the From and To menus. Removing one does not change any flights.</p></section>
  <section class="card">${crewForm()}${crewAdded().slice().sort().map(c=>`<div class="stat"><b>${esc(c)}</b><button data-uncrew="${esc(c)}">Remove</button></div>`).join('')}<p class="dim">Pilots you add appear in the pilot menu. Removing one does not change any flights.</p></section>`;status()}
 async function planFile(file){if(!file)return;const box=$('#plan');box.innerHTML='<p class="dim">Reading '+esc(file.name)+'…</p>';job=null;try{await lib();const buf=await file.arrayBuffer(),p=LB.plan(XLSX,new Uint8Array(buf),[...all.values()]);const k=p.add.length+p.edit.length;if(k)job={name:file.name,p,r:LB.fill(buf,p,ports)};
@@ -163,12 +183,12 @@ async function load(file){if(!file)return;try{say('Reading '+file.name+'…');le
 // flights from the first version of this app: same phone, or one of its backup files
 function addOld(years,set){const have=new Set(entries().map(LB.key));const P={...places()};let k=0;for(const a of set?.airports||[])if(/^[A-Z]{3,4}$/.test(a?.c)&&!P[a.c]&&+a.lat&&+a.lon){P[a.c]={p:[+a.lat,+a.lon]};k++}if(k)savePlaces(P);return merge(LB.fromOld(years,+(set?.tz??8)).filter(e=>/^\w[\w-]+$/.test(e.id)&&!have.has(LB.key(e))),true)}
 // ---------- navigation ----------
-const V={log:form,book,totals,data};
+const V={log:form,book,totals,print,data};
 function render(){V[tab]?.()}
 function go(t){tab=t;adding=null;addingCrew=false;for(const b of $('#nav').children)b.dataset.t===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');render();scrollTo(0,0)}
 $('#nav').onclick=e=>{const t=e.target.closest('button')?.dataset.t;if(t)go(t)};
 view.addEventListener('click',async ev=>{const b=ev.target.closest('button'),row=ev.target.closest('tr[data-e]');if(row)return edit(all.get(row.dataset.e));if(!b)return;const d=b.dataset;
- if(d.mode){f.mode=d.mode;keep();form()}else if(d.role){f.role=d.role;keep();form()}else if(d.eng){f.eng=d.eng;keep();form();$('details').open=true}
+ if(d.look){mem.set('look',d.look);look();for(const x of b.parentNode.children)x.setAttribute('aria-pressed',x===b)}else if(d.mode){f.mode=d.mode;keep();form()}else if(d.role){f.role=d.role;keep();form()}else if(d.eng){f.eng=d.eng;keep();form();$('details').open=true}
  else if(d.now){const i=+d.now.slice(0,-1),k=d.now.slice(-1),s=f.sec[i];if(s[k]&&!b.dataset.sure){b.dataset.sure=1;b.textContent='Replace';setTimeout(()=>{delete b.dataset.sure;b.textContent='Now'},4000);return}const x=new Date();s[k]=k==='o'||k==='i'?hm(x.getUTCHours()*60+x.getUTCMinutes()):local(k==='t'?s.d:s.a);if(i===0&&k==='o'&&!f.id)f.date=today(LB.port(s.d,ports)?.tz);$('#s'+i+k).value=s[k];$('#date').value=f.date;b.textContent='Now';delete b.dataset.sure;keep();calc()}
  else if(d.uncrew){await saveCfg({crew:crewAdded().filter(c=>c!==d.uncrew)});data();say(d.uncrew+' removed from the menu.')}
  else if(d.unport){const p={...places()};delete p[d.unport];await savePlaces(p);data();say(d.unport+' removed from the menu.')}
@@ -178,7 +198,9 @@ view.addEventListener('click',async ev=>{const b=ev.target.closest('button'),row
   case'auto':delete f.own.night;keep();calc();break;case'save':b.disabled=true;await submit();b.disabled=false;break;
   case'clear':{const old=f,was=f.id;f=blank();mem.set('draft',null);if(was)go('book');else{form();say('Form cleared.','Undo',()=>{f=old;keep();go('log')})}break}
   case'del':remove(all.get(f.id));break;case'xsave':rawSave();break;case'xback':go('book');break;case'xdel':remove(rawE);break;case'xls':case'bak':out(b.id);break;case'put':b.disabled=true;await putFile();b.disabled=false;break;
-  case'padd':await addPlace();break;case'cadd':await addCrew();break;case'ccancel':addingCrew=false;form();break;case'pcancel':adding=null;form()}});
+  case'padd':await addPlace();break;case'cadd':await addCrew();break;case'ccancel':addingCrew=false;form();break;case'pmake':b.disabled=true;await makePdf();b.disabled=false;break;case'pcancel':adding=null;form()}});
+look();
 addEventListener('online',push);setInterval(push,30000);
-(async()=>{try{await openLocal()}catch{}lists();render();if(inClaude)sync().catch(()=>{});else{navigator.storage?.persist?.();if('serviceWorker'in navigator&&/^http/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{});if(!all.size){let n=0;try{const y=JSON.parse(localStorage.getItem('pilotlog.years')),t=JSON.parse(localStorage.getItem('pilotlog.settings'));if(y)n=addOld(y,t)}catch{}if(n){lists();go('book');say(n+' entries brought over from the earlier version.')}else go('data')}}})();
+(async()=>{try{await openLocal()}catch{}lists();render();if(inClaude)sync().catch(()=>{});else{navigator.storage?.persist?.();if('serviceWorker'in navigator&&/^http/.test(location.protocol)){// take a new version as soon as it is ready; what is typed is kept as a draft
+ const had=navigator.serviceWorker.controller;let done=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!done&&!job){done=true;location.reload()}});navigator.serviceWorker.register('sw.js').then(r=>document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})).catch(()=>{})}if(!all.size){let n=0;try{const y=JSON.parse(localStorage.getItem('pilotlog.years')),t=JSON.parse(localStorage.getItem('pilotlog.settings'));if(y)n=addOld(y,t)}catch{}if(n){lists();go('book');say(n+' entries brought over from the earlier version.')}else go('data')}}})();
 }

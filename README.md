@@ -21,6 +21,6 @@ Use **Files > Save backup file** regularly.
 ## Code
 
 `index.html` page and styles, `app.js` screens and storage, `core.js` times, night, import and export,
-`fill.js` writing into an existing workbook, `airports.js` airport positions (OurAirports, public domain),
+`fill.js` writing into an existing workbook, `print.js` the A4 print layout and PDF, `carlito.js` its font, `airports.js` airport positions (OurAirports, public domain),
 `sw.js` offline copy. Change the cache name at the top of `sw.js` whenever any file changes.
 Third-party licences are in `licenses/`.
